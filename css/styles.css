@@ -1,0 +1,386 @@
+:root {
+  --bg-parchment: #f5efe4;
+  --bg-paper: #fcf9f2;
+  --bg-wood-dark: #2c1e16;
+  --bg-wood-mid: #473225;
+  --accent-terracotta: #a65332;
+  --accent-terracotta-hover: #8a4225;
+  --accent-sage: #4a6b53;
+  --accent-amber: #c78b3b;
+  --text-ink: #2b211b;
+  --text-muted: #6e5c50;
+  --border-warm: #dfd3c3;
+  --shadow-soft: 0 6px 20px rgba(44, 30, 22, 0.08);
+  --shadow-hover: 0 12px 28px rgba(44, 30, 22, 0.14);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  background-color: var(--bg-parchment);
+  background-image: radial-gradient(rgba(92, 64, 51, 0.04) 1px, transparent 0);
+  background-size: 24px 24px;
+  color: var(--text-ink);
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  min-height: 100vh;
+}
+
+h1, h2, h3, h4, h5, .font-serif {
+  font-family: 'Playfair Display', Georgia, serif;
+}
+
+/* Navbar rústica */
+.navbar-rustic {
+  background: linear-gradient(135deg, var(--bg-wood-dark) 0%, var(--bg-wood-mid) 100%);
+  border-bottom: 3px solid var(--accent-amber);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18);
+}
+
+.navbar-rustic .navbar-brand {
+  font-family: 'Playfair Display', Georgia, serif;
+  font-size: 1.45rem;
+  letter-spacing: 0.4px;
+  color: #f9f3e8 !important;
+}
+
+.brand-subtitle {
+  font-family: 'Inter', sans-serif;
+  font-size: 0.72rem;
+  color: #d6c2a8;
+  letter-spacing: 1.2px;
+  text-transform: uppercase;
+  display: block;
+  margin-top: -4px;
+}
+
+/* Hero editorial */
+.hero-banner {
+  background: linear-gradient(120deg, rgba(44, 30, 22, 0.92), rgba(71, 50, 37, 0.85)),
+              radial-gradient(circle at top right, rgba(199, 139, 59, 0.3), transparent 60%);
+  color: #f9f3e8;
+  border-radius: 16px;
+  padding: 2.2rem 2.4rem;
+  border: 1px solid rgba(199, 139, 59, 0.35);
+  box-shadow: var(--shadow-soft);
+}
+
+.hero-banner p {
+  color: #e4d7c5;
+}
+
+/* Botones personalizados */
+.btn-terracotta {
+  background-color: var(--accent-terracotta);
+  color: #fff;
+  border: none;
+}
+.btn-terracotta:hover {
+  background-color: var(--accent-terracotta-hover);
+  color: #fff;
+}
+
+.btn-sage {
+  background-color: var(--accent-sage);
+  color: #fff;
+  border: none;
+}
+.btn-sage:hover {
+  background-color: #3c5844;
+  color: #fff;
+}
+
+.btn-outline-wood {
+  color: var(--bg-wood-dark);
+  border: 1px solid var(--border-warm);
+  background: var(--bg-paper);
+}
+.btn-outline-wood:hover,
+.btn-outline-wood.active {
+  background-color: var(--bg-wood-dark);
+  color: #f9f3e8;
+  border-color: var(--bg-wood-dark);
+}
+
+/* Filtros de categoría */
+.category-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.category-pill {
+  padding: 0.42rem 0.95rem;
+  border-radius: 999px;
+  font-size: 0.86rem;
+  font-weight: 500;
+  border: 1px solid var(--border-warm);
+  background: var(--bg-paper);
+  color: var(--text-ink);
+  cursor: pointer;
+  transition: all 0.2s ease;
+  text-transform: capitalize;
+}
+
+.category-pill:hover {
+  border-color: var(--accent-terracotta);
+  color: var(--accent-terracotta);
+}
+
+.category-pill.active {
+  background: var(--accent-terracotta);
+  border-color: var(--accent-terracotta);
+  color: #fff;
+  box-shadow: 0 3px 10px rgba(166, 83, 50, 0.28);
+}
+
+/* Tarjetas de libros */
+.book-card {
+  background: var(--bg-paper);
+  border: 1px solid var(--border-warm);
+  border-radius: 14px;
+  overflow: hidden;
+  transition: transform 0.22s ease, box-shadow 0.22s ease;
+  box-shadow: var(--shadow-soft);
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+.book-card:hover {
+  transform: translateY(-4px);
+  box-shadow: var(--shadow-hover);
+}
+
+.book-cover-wrapper {
+  position: relative;
+  height: 230px;
+  background: linear-gradient(145deg, #3b2a20, #634634);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.book-cover-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.book-cover-placeholder {
+  text-align: center;
+  padding: 1.2rem;
+  color: #f3e8d7;
+}
+
+.book-cover-placeholder i {
+  font-size: 2.6rem;
+  color: var(--accent-amber);
+  display: block;
+  margin-bottom: 0.5rem;
+}
+
+.book-category-tag {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  background: rgba(44, 30, 22, 0.86);
+  color: #f7ebd9;
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 0.28rem 0.65rem;
+  border-radius: 999px;
+  text-transform: capitalize;
+  letter-spacing: 0.3px;
+  backdrop-filter: blur(4px);
+}
+
+.book-card-body {
+  padding: 1.15rem;
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+}
+
+.book-title {
+  font-family: 'Playfair Display', Georgia, serif;
+  font-size: 1.12rem;
+  font-weight: 700;
+  color: var(--bg-wood-dark);
+  margin-bottom: 0.2rem;
+}
+
+.book-author {
+  font-size: 0.84rem;
+  color: var(--text-muted);
+  margin-bottom: 0.65rem;
+}
+
+.book-desc {
+  font-size: 0.84rem;
+  color: #4f4037;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  margin-bottom: 1rem;
+  flex-grow: 1;
+}
+
+/* Panel rústico genérico */
+.rustic-panel {
+  background: var(--bg-paper);
+  border: 1px solid var(--border-warm);
+  border-radius: 14px;
+  box-shadow: var(--shadow-soft);
+}
+
+/* Lector y Chat por Libro */
+.reader-modal-dialog {
+  max-width: 95vw;
+}
+
+.reader-layout {
+  display: grid;
+  grid-template-columns: 1.65fr 1fr;
+  gap: 1rem;
+  height: 76vh;
+}
+
+@media (max-width: 992px) {
+  .reader-layout {
+    grid-template-columns: 1fr;
+    height: auto;
+  }
+}
+
+.pdf-frame-container {
+  background: #2b2623;
+  border-radius: 12px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 460px;
+}
+
+.pdf-frame-container iframe {
+  width: 100%;
+  flex-grow: 1;
+  border: none;
+}
+
+.book-chat-container {
+  background: var(--bg-parchment);
+  border: 1px solid var(--border-warm);
+  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 420px;
+  overflow: hidden;
+}
+
+.book-chat-header {
+  background: var(--bg-wood-dark);
+  color: #f9f3e8;
+  padding: 0.75rem 1rem;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.book-chat-messages {
+  flex-grow: 1;
+  overflow-y: auto;
+  padding: 0.85rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.chat-bubble {
+  background: var(--bg-paper);
+  border: 1px solid var(--border-warm);
+  border-left: 3px solid var(--accent-terracotta);
+  border-radius: 10px;
+  padding: 0.6rem 0.75rem;
+  position: relative;
+}
+
+.chat-bubble.role-admin {
+  border-left-color: #b02a37;
+}
+
+.chat-bubble.role-moderator {
+  border-left-color: var(--accent-sage);
+}
+
+.chat-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.76rem;
+  color: var(--text-muted);
+  margin-bottom: 0.25rem;
+}
+
+.chat-text {
+  font-size: 0.9rem;
+  color: var(--text-ink);
+  word-break: break-word;
+}
+
+.btn-report-msg {
+  font-size: 0.72rem;
+  padding: 0.1rem 0.45rem;
+  color: #9e3d2a;
+  border: 1px solid rgba(158, 61, 42, 0.3);
+  background: transparent;
+  border-radius: 6px;
+}
+.btn-report-msg:hover {
+  background: #9e3d2a;
+  color: #fff;
+}
+
+.book-chat-form {
+  padding: 0.75rem;
+  background: var(--bg-paper);
+  border-top: 1px solid var(--border-warm);
+}
+
+/* Badges de roles y estados */
+.badge-role-ADMIN {
+  background-color: #8f2d2d;
+  color: #fff;
+}
+.badge-role-MODERATOR {
+  background-color: var(--accent-sage);
+  color: #fff;
+}
+.badge-role-USER {
+  background-color: #7c6858;
+  color: #fff;
+}
+
+.cover-preview-box {
+  width: 100%;
+  height: 150px;
+  border: 1px dashed var(--border-warm);
+  border-radius: 10px;
+  background: var(--bg-parchment);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.cover-preview-box img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}

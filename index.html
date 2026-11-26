@@ -1,0 +1,476 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>El Ateneo · Biblioteca Digital</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Playfair+Display:ital,wght@0,600;0,700;1,600&display=swap"
+    rel="stylesheet"
+  />
+  <link
+    href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
+    rel="stylesheet"
+  />
+  <link
+    href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <!-- Navegación principal -->
+  <nav class="navbar navbar-expand-lg navbar-dark navbar-rustic sticky-top">
+    <div class="container">
+      <a class="navbar-brand" href="#" id="brandLink">
+        <i class="bi bi-book-half me-2 text-warning"></i>El Ateneo
+        <span class="brand-subtitle">Biblioteca Digital &amp; Tertulia</span>
+      </a>
+      <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#mainNav">
+        <span class="navbar-toggler-icon"></span>
+      </button>
+      <div class="collapse navbar-collapse" id="mainNav">
+        <ul class="navbar-nav me-auto mb-2 mb-lg-0 ms-lg-4">
+          <li class="nav-item">
+            <button class="nav-link active btn btn-link text-decoration-none" data-section="catalogSection">
+              <i class="bi bi-journals me-1"></i>Catálogo
+            </button>
+          </li>
+          <li class="nav-item d-none" id="navModerationItem">
+            <button class="nav-link btn btn-link text-decoration-none" data-section="moderationSection">
+              <i class="bi bi-shield-exclamation me-1"></i>Moderación
+              <span class="badge rounded-pill bg-warning text-dark ms-1 d-none" id="pendingReportsBadge">0</span>
+            </button>
+          </li>
+          <li class="nav-item d-none" id="navAdminItem">
+            <button class="nav-link btn btn-link text-decoration-none" data-section="adminSection">
+              <i class="bi bi-gear-wide-connected me-1"></i>Administración
+              <span class="badge rounded-pill bg-danger ms-1 d-none" id="escalatedReportsBadge">0</span>
+            </button>
+          </li>
+        </ul>
+
+        <div class="d-flex align-items-center gap-2">
+          <button id="btnOpenUpload" class="btn btn-terracotta btn-sm d-none" data-bs-toggle="modal" data-bs-target="#uploadBookModal">
+            <i class="bi bi-cloud-arrow-up me-1"></i>Subir Libro
+          </button>
+
+          <div id="guestActions" class="d-flex gap-2">
+            <button class="btn btn-outline-light btn-sm" data-bs-toggle="modal" data-bs-target="#authModal" data-auth-tab="login">
+              Iniciar sesión
+            </button>
+            <button class="btn btn-terracotta btn-sm" data-bs-toggle="modal" data-bs-target="#authModal" data-auth-tab="register">
+              Crear cuenta
+            </button>
+          </div>
+
+          <div id="userActions" class="d-none align-items-center gap-2">
+            <span class="text-light small">
+              <i class="bi bi-person-circle me-1"></i>
+              <strong id="navUsername"></strong>
+              <span id="navRoleBadge" class="badge ms-1"></span>
+            </span>
+            <button id="btnLogout" class="btn btn-outline-light btn-sm" title="Cerrar sesión">
+              <i class="bi bi-box-arrow-right"></i>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </nav>
+
+  <!-- Toast de notificaciones -->
+  <div class="toast-container position-fixed bottom-0 end-0 p-3" id="toastContainer"></div>
+
+  <main class="container py-4">
+    <!-- ================================================================ -->
+    <!-- SECCIÓN 1: CATÁLOGO DE LIBROS -->
+    <!-- ================================================================ -->
+    <section id="catalogSection">
+      <div class="hero-banner mb-4">
+        <div class="row align-items-center g-3">
+          <div class="col-lg-8">
+            <h1 class="display-6 fw-bold mb-2">Un rincón de lectura y conversación</h1>
+            <p class="mb-0">
+              Explora obras por categoría, lee documentos PDF directamente en sala y comparte impresiones en el chat dedicado de cada libro.
+            </p>
+          </div>
+          <div class="col-lg-4">
+            <div class="input-group">
+              <span class="input-group-text bg-white border-0"><i class="bi bi-search text-muted"></i></span>
+              <input id="searchInput" type="search" class="form-control border-0" placeholder="Buscar por título o autor..." />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Barra de categorías -->
+      <div class="rustic-panel p-3 mb-4">
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+          <span class="small text-uppercase fw-semibold text-muted" style="letter-spacing: 0.8px;">
+            <i class="bi bi-bookmark-star me-1"></i>Categorías literarias
+          </span>
+          <span class="small text-muted" id="booksCountLabel">0 libros</span>
+        </div>
+        <div id="categoryPills" class="category-pills"></div>
+      </div>
+
+      <!-- Estantería de libros -->
+      <div id="booksGrid" class="row g-4">
+        <div class="col-12 text-center py-5 text-muted">
+          Cargando estantería...
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================ -->
+    <!-- SECCIÓN 2: PANEL DE MODERACIÓN (MODERATOR y ADMIN) -->
+    <!-- ================================================================ -->
+    <section id="moderationSection" class="d-none">
+      <div class="d-flex justify-content-between align-items-center mb-3">
+        <div>
+          <h2 class="mb-0">Panel de Moderación</h2>
+          <p class="text-muted small mb-0">
+            Revisa los mensajes reportados por los lectores y solicita al Administrador suspender o eliminar cuentas infractoras.
+          </p>
+        </div>
+        <button id="btnRefreshModReports" class="btn btn-outline-wood btn-sm">
+          <i class="bi bi-arrow-clockwise me-1"></i>Actualizar
+        </button>
+      </div>
+
+      <div class="rustic-panel p-3">
+        <div class="table-responsive">
+          <table class="table table-hover align-middle mb-0">
+            <thead>
+              <tr>
+                <th>Libro / Sala</th>
+                <th>Usuario reportado</th>
+                <th>Mensaje ofensivo</th>
+                <th>Motivo</th>
+                <th>Estado</th>
+                <th>Acción del Moderador</th>
+              </tr>
+            </thead>
+            <tbody id="modReportsTableBody">
+              <tr><td colspan="6" class="text-center text-muted py-4">Sin reportes registrados</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================ -->
+    <!-- SECCIÓN 3: PANEL DE ADMINISTRACIÓN (SOLO ADMIN) -->
+    <!-- ================================================================ -->
+    <section id="adminSection" class="d-none">
+      <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+        <div>
+          <h2 class="mb-0">Panel de Administración</h2>
+          <p class="text-muted small mb-0">
+            Atiende las solicitudes de moderadores, gestiona roles y estados de cuentas, o reinicia chats temporales en Redis.
+          </p>
+        </div>
+        <div class="d-flex gap-2">
+          <button id="btnResetAllChats" class="btn btn-outline-danger btn-sm">
+            <i class="bi bi-trash3 me-1"></i>Vaciar todos los chats (Redis)
+          </button>
+          <button id="btnRefreshAdmin" class="btn btn-outline-wood btn-sm">
+            <i class="bi bi-arrow-clockwise me-1"></i>Actualizar
+          </button>
+        </div>
+      </div>
+
+      <!-- Solicitudes escaladas por moderadores -->
+      <div class="rustic-panel p-3 mb-4">
+        <h5 class="mb-3"><i class="bi bi-exclamation-diamond text-danger me-2"></i>Solicitudes de Moderadores (Suspender / Eliminar cuenta)</h5>
+        <div class="table-responsive">
+          <table class="table table-hover align-middle mb-0">
+            <thead>
+              <tr>
+                <th>Usuario infractor</th>
+                <th>Mensaje y motivo</th>
+                <th>Recomendación del Moderador</th>
+                <th>Notas</th>
+                <th>Decisión del Admin</th>
+              </tr>
+            </thead>
+            <tbody id="adminEscalatedTableBody">
+              <tr><td colspan="5" class="text-center text-muted py-3">No hay solicitudes pendientes de moderadores</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Gestión de cuentas y roles -->
+      <div class="rustic-panel p-3">
+        <h5 class="mb-3"><i class="bi bi-people me-2"></i>Cuentas y Roles Globales</h5>
+        <div class="table-responsive">
+          <table class="table table-hover align-middle mb-0">
+            <thead>
+              <tr>
+                <th>Usuario</th>
+                <th>Correo</th>
+                <th>Estado</th>
+                <th>Rol global</th>
+                <th>Acciones</th>
+              </tr>
+            </thead>
+            <tbody id="adminUsersTableBody">
+              <tr><td colspan="5" class="text-center text-muted py-3">Cargando usuarios...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ================================================================== -->
+  <!-- MODAL: INICIO DE SESIÓN / REGISTRO -->
+  <!-- ================================================================== -->
+  <div class="modal fade" id="authModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content" style="background: var(--bg-paper); border: 1px solid var(--border-warm);">
+        <div class="modal-header border-bottom">
+          <h5 class="modal-title font-serif">Acceso a la Biblioteca</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body">
+          <ul class="nav nav-tabs mb-3" role="tablist">
+            <li class="nav-item">
+              <button class="nav-link active" id="tabLoginBtn" data-bs-toggle="tab" data-bs-target="#tabLogin" type="button">Iniciar sesión</button>
+            </li>
+            <li class="nav-item">
+              <button class="nav-link" id="tabRegisterBtn" data-bs-toggle="tab" data-bs-target="#tabRegister" type="button">Registrarse</button>
+            </li>
+          </ul>
+          <div class="tab-content">
+            <div class="tab-pane fade show active" id="tabLogin">
+              <form id="loginForm" class="vstack gap-3">
+                <div>
+                  <label class="form-label small">Correo o nombre de usuario</label>
+                  <input id="loginIdentifier" class="form-control" required />
+                </div>
+                <div>
+                  <label class="form-label small">Contraseña</label>
+                  <input id="loginPassword" type="password" class="form-control" required />
+                </div>
+                <button type="submit" class="btn btn-terracotta w-100">Entrar a la biblioteca</button>
+              </form>
+            </div>
+            <div class="tab-pane fade" id="tabRegister">
+              <form id="registerForm" class="vstack gap-3">
+                <div>
+                  <label class="form-label small">Nombre de usuario</label>
+                  <input id="regUsername" class="form-control" minlength="3" required />
+                </div>
+                <div>
+                  <label class="form-label small">Nombre para mostrar</label>
+                  <input id="regDisplayName" class="form-control" />
+                </div>
+                <div>
+                  <label class="form-label small">Correo electrónico</label>
+                  <input id="regEmail" type="email" class="form-control" required />
+                </div>
+                <div>
+                  <label class="form-label small">Contraseña (mínimo 6 caracteres)</label>
+                  <input id="regPassword" type="password" class="form-control" minlength="6" required />
+                </div>
+                <button type="submit" class="btn btn-sage w-100">Crear cuenta de lector</button>
+              </form>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================================================================== -->
+  <!-- MODAL: SUBIR LIBRO CON CATEGORÍA Y PORTADA -->
+  <!-- ================================================================== -->
+  <div class="modal fade" id="uploadBookModal" tabindex="-1">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+      <div class="modal-content" style="background: var(--bg-paper); border: 1px solid var(--border-warm);">
+        <div class="modal-header">
+          <h5 class="modal-title font-serif"><i class="bi bi-book me-2"></i>Publicar nuevo libro</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+        <form id="uploadBookForm">
+          <div class="modal-body">
+            <div class="row g-3">
+              <div class="col-md-7 vstack gap-3">
+                <div>
+                  <label class="form-label small fw-semibold">Título del libro *</label>
+                  <input id="bookTitleInput" class="form-control" required maxlength="150" placeholder="Ej: Ficciones" />
+                </div>
+                <div class="row g-2">
+                  <div class="col-sm-6">
+                    <label class="form-label small fw-semibold">Autor</label>
+                    <input id="bookAuthorInput" class="form-control" maxlength="120" placeholder="Ej: Jorge Luis Borges" />
+                  </div>
+                  <div class="col-sm-6">
+                    <label class="form-label small fw-semibold">Categoría *</label>
+                    <select id="bookCategorySelect" class="form-select" required></select>
+                  </div>
+                </div>
+                <div>
+                  <label class="form-label small fw-semibold">Breve reseña</label>
+                  <textarea id="bookDescInput" class="form-control" rows="3" maxlength="600" placeholder="De qué trata esta obra..."></textarea>
+                </div>
+                <div>
+                  <label class="form-label small fw-semibold">Archivo PDF * (máx. 15 MB)</label>
+                  <input id="bookPdfInput" type="file" accept="application/pdf,.pdf" class="form-control" required />
+                </div>
+              </div>
+              <div class="col-md-5 vstack gap-2">
+                <label class="form-label small fw-semibold">Portada (imagen JPG, PNG o WEBP)</label>
+                <div class="cover-preview-box" id="coverPreviewBox">
+                  <span class="text-muted small text-center px-2">Vista previa de portada</span>
+                </div>
+                <input id="bookCoverInput" type="file" accept="image/jpeg,image/png,image/webp" class="form-control form-control-sm" />
+                <small class="text-muted">Se almacena en MongoDB GridFS junto con el libro.</small>
+              </div>
+            </div>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancelar</button>
+            <button type="submit" class="btn btn-terracotta btn-sm" id="btnSubmitBook">
+              <i class="bi bi-cloud-arrow-up me-1"></i>Subir a la biblioteca
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================================================================== -->
+  <!-- MODAL: LECTOR PDF + CHAT DEDICADO DEL LIBRO -->
+  <!-- ================================================================== -->
+  <div class="modal fade" id="readerModal" tabindex="-1">
+    <div class="modal-dialog reader-modal-dialog modal-dialog-centered">
+      <div class="modal-content" style="background: var(--bg-paper); border: 1px solid var(--border-warm);">
+        <div class="modal-header py-2">
+          <div>
+            <h5 class="modal-title font-serif mb-0" id="readerBookTitle">Título del libro</h5>
+            <small class="text-muted" id="readerBookMeta"></small>
+          </div>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body p-3">
+          <div class="reader-layout">
+            <!-- Visor PDF -->
+            <div class="pdf-frame-container">
+              <div id="pdfLoadingState" class="text-light text-center my-auto p-4">
+                Cargando documento PDF...
+              </div>
+              <iframe id="readerPdfFrame" title="Lector de PDF" class="d-none"></iframe>
+            </div>
+
+            <!-- Chat del libro -->
+            <div class="book-chat-container">
+              <div class="book-chat-header">
+                <div>
+                  <i class="bi bi-chat-left-quote me-1 text-warning"></i>
+                  <span class="fw-semibold small">Tertulia del libro</span>
+                </div>
+                <div class="d-flex align-items-center gap-2">
+                  <span id="chatSocketBadge" class="badge text-bg-secondary">Desconectado</span>
+                  <button id="btnResetBookChat" class="btn btn-outline-warning btn-sm py-0 px-2 d-none" title="Reiniciar chat de este libro (ADMIN)">
+                    <i class="bi bi-trash"></i>
+                  </button>
+                </div>
+              </div>
+
+              <div id="bookChatMessages" class="book-chat-messages">
+                <div class="text-center text-muted small my-auto">
+                  Inicia sesión para unirte a la conversación de este libro.
+                </div>
+              </div>
+
+              <form id="bookChatForm" class="book-chat-form">
+                <div class="input-group input-group-sm">
+                  <input id="bookChatInput" class="form-control" placeholder="Comparte tu opinión sobre este libro..." maxlength="500" />
+                  <button type="submit" class="btn btn-terracotta">Enviar</button>
+                </div>
+              </form>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================================================================== -->
+  <!-- MODAL: REPORTAR MENSAJE OFENSIVO -->
+  <!-- ================================================================== -->
+  <div class="modal fade" id="reportMsgModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content" style="background: var(--bg-paper);">
+        <div class="modal-header">
+          <h5 class="modal-title font-serif text-danger"><i class="bi bi-flag me-2"></i>Reportar mensaje</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+        <form id="reportMsgForm">
+          <div class="modal-body vstack gap-3">
+            <div class="p-2 rounded bg-light border small">
+              <div class="text-muted mb-1">Mensaje de <strong id="reportTargetUser"></strong>:</div>
+              <div id="reportTargetText" class="fst-italic"></div>
+            </div>
+            <div>
+              <label class="form-label small fw-semibold">Motivo del reporte *</label>
+              <textarea id="reportReasonInput" class="form-control" rows="3" required maxlength="300" placeholder="Explica por qué consideras ofensivo este mensaje..."></textarea>
+            </div>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancelar</button>
+            <button type="submit" class="btn btn-danger btn-sm">Enviar reporte</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================================================================== -->
+  <!-- MODAL: ESCALAR REPORTE AL ADMIN (MODERATOR) -->
+  <!-- ================================================================== -->
+  <div class="modal fade" id="escalateModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content" style="background: var(--bg-paper);">
+        <div class="modal-header">
+          <h5 class="modal-title font-serif"><i class="bi bi-send-exclamation me-2"></i>Solicitar sanción al Administrador</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+        <form id="escalateForm">
+          <div class="modal-body vstack gap-3">
+            <p class="small text-muted mb-0">
+              Usuario reportado: <strong id="escalateUsername"></strong>
+            </p>
+            <div>
+              <label class="form-label small fw-semibold">Acción solicitada al Administrador *</label>
+              <select id="escalateActionSelect" class="form-select" required>
+                <option value="SUSPEND">Suspender cuenta (bloquear acceso)</option>
+                <option value="DELETE">Eliminar cuenta permanentemente</option>
+              </select>
+            </div>
+            <div>
+              <label class="form-label small fw-semibold">Notas del moderador</label>
+              <textarea id="escalateNotesInput" class="form-control" rows="3" maxlength="400" placeholder="Justificación o contexto para el administrador..."></textarea>
+            </div>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancelar</button>
+            <button type="submit" class="btn btn-terracotta btn-sm">Enviar solicitud al Admin</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="https://cdn.socket.io/4.8.1/socket.io.min.js"></script>
+  <script src="js/config.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
