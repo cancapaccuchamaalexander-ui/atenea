@@ -1,5 +1,5 @@
 // Configuración de conexión al backend
 // Cambia esta URL si levantas el backend en otro puerto o servidor
 window.APP_CONFIG = {
-  API_URL: 'https://high-instances-logan-earliest.trycloudflare.com'
+  API_URL: 'http://localhost:3000'
 };

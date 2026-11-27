@@ -1,5 +1,11 @@
 (() => {
   const API_URL = ((window.APP_CONFIG && window.APP_CONFIG.API_URL) || 'http://localhost:3000').replace(/\/$/, '');
+
+  if (window.pdfjsLib) {
+    window.pdfjsLib.GlobalWorkerOptions.workerSrc =
+      'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+  }
+
   const CATEGORIES = [
     'ciencia',
     'ciencia ficción',
@@ -18,10 +24,19 @@
   let searchQuery = '';
   let currentBooks = [];
   let activeBook = null;
-  let activePdfUrl = null;
   let socket = null;
   let pendingReportMsg = null;
   let pendingEscalateReportId = null;
+
+  // Estado del visor PDF.js y enlaces a citas
+  let pdfDocInstance = null;
+  let currentPageNum = 1;
+  let pdfScale = 1.15;
+  let isRenderingPage = false;
+  let pendingPageTarget = null;
+  let activeHighlightQuote = '';
+  let selectedPdfText = '';
+  let pendingDeepLink = parseDeepLinkFromUrl();
 
   // Modales Bootstrap
   const authModal = new bootstrap.Modal(document.getElementById('authModal'));
@@ -33,6 +48,60 @@
   // =========================================================================
   // UTILIDADES
   // =========================================================================
+  function parseDeepLinkFromUrl() {
+    const params = new URLSearchParams(window.location.search);
+    const bookId = params.get('book');
+    if (!bookId) return null;
+    const page = Math.max(1, parseInt(params.get('page') || '1', 10) || 1);
+    const quote = (params.get('quote') || '').trim();
+    return { bookId, page, quote };
+  }
+
+  function buildShareUrl(bookId, page, quote = '') {
+    const base = window.location.href.split('?')[0].split('#')[0];
+    const params = new URLSearchParams();
+    params.set('book', bookId);
+    params.set('page', String(page));
+    if (quote && quote.trim()) {
+      params.set('quote', quote.trim().slice(0, 180));
+    }
+    return `${base}?${params.toString()}`;
+  }
+
+  async function copyToClipboard(text) {
+    try {
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(text);
+        return true;
+      }
+    } catch (_) {
+      // Fallback abajo
+    }
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      const ok = document.execCommand('copy');
+      ta.remove();
+      return ok;
+    } catch (_) {
+      window.prompt('Copia este enlace:', text);
+      return false;
+    }
+  }
+
+  function normalizeText(str) {
+    return String(str || '')
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
   function showToast(message, type = 'dark') {
     const container = document.getElementById('toastContainer');
     const el = document.createElement('div');
@@ -45,7 +114,7 @@
       </div>
     `;
     container.appendChild(el);
-    const toast = new bootstrap.Toast(el, { delay: 3500 });
+    const toast = new bootstrap.Toast(el, { delay: 3600 });
     toast.show();
     el.addEventListener('hidden.bs.toast', () => el.remove());
   }
@@ -148,6 +217,27 @@
     updateSessionUI();
   }
 
+  async function tryOpenPendingDeepLink() {
+    if (!pendingDeepLink) return;
+
+    if (!authToken || !currentUser) {
+      showToast('Inicia sesión para abrir la página y fragmento compartido', 'warning');
+      authModal.show();
+      return;
+    }
+
+    const link = pendingDeepLink;
+    const book = currentBooks.find((b) => String(b.id) === String(link.bookId));
+    if (!book) {
+      showToast('El libro del enlace compartido no fue encontrado', 'danger');
+      pendingDeepLink = null;
+      return;
+    }
+
+    pendingDeepLink = null;
+    await openBookReader(book, { page: link.page, quote: link.quote });
+  }
+
   document.getElementById('loginForm').addEventListener('submit', async (e) => {
     e.preventDefault();
     try {
@@ -166,8 +256,11 @@
       authModal.hide();
       e.target.reset();
       updateSessionUI();
-      loadBooks();
+      await loadBooks();
       showToast(`Bienvenido, ${currentUser.displayName || currentUser.username}`, 'success');
+      if (pendingDeepLink) {
+        await tryOpenPendingDeepLink();
+      }
     } catch (err) {
       showToast(err.message, 'danger');
     }
@@ -209,7 +302,7 @@
   });
 
   // =========================================================================
-  // CATEGORÍAS Y CATÁLOGO DE LIBROS
+  // CATEGORÍAS Y CATÁLOGO DE LIBROS (CARDS GRANDES 350x500)
   // =========================================================================
   function renderCategories() {
     const pillsContainer = document.getElementById('categoryPills');
@@ -240,7 +333,6 @@
   document.getElementById('searchInput').addEventListener('input', (e) => {
     clearTimeout(searchTimer);
     searchTimer = setTimeout(() => {
-  const API_URL = ((window.APP_CONFIG && window.APP_CONFIG.API_URL) || 'http://localhost:3000').replace(/\/$/, '');
       searchQuery = e.target.value.trim();
       loadBooks();
     }, 250);
@@ -276,14 +368,14 @@
               (book.uploadedBy && String(book.uploadedBy._id || book.uploadedBy) === String(currentUser.id)));
 
           const coverHtml = book.hasCover
-            ? `<img src="${API_URL}${book.coverUrl}" alt="${escapeHtml(book.title)}" class="book-cover-img" />`
+            ? `<img src="${API_URL}${book.coverUrl}" alt="${escapeHtml(book.title)}" class="book-cover-img" loading="lazy" />`
             : `<div class="book-cover-placeholder">
                  <i class="bi bi-book"></i>
-                 <div class="font-serif fw-bold small">${escapeHtml(book.title)}</div>
+                 <div class="font-serif fw-bold fs-5">${escapeHtml(book.title)}</div>
                </div>`;
 
           return `
-            <div class="col-sm-6 col-md-4 col-lg-3">
+            <div class="col-12 col-sm-6 col-lg-4">
               <article class="book-card">
                 <div class="book-cover-wrapper">
                   ${coverHtml}
@@ -294,12 +386,12 @@
                   <div class="book-author"><i class="bi bi-feather me-1"></i>${escapeHtml(book.author)}</div>
                   <p class="book-desc">${escapeHtml(book.description || 'Sin reseña disponible.')}</p>
                   <div class="d-flex gap-2 mt-auto">
-                    <button class="btn btn-terracotta btn-sm flex-grow-1 btn-open-reader" data-id="${book.id}">
+                    <button class="btn btn-terracotta btn-sm flex-grow-1 py-2 btn-open-reader" data-id="${book.id}">
                       <i class="bi bi-book-half me-1"></i>Leer y Chat
                     </button>
                     ${
                       canDelete
-                        ? `<button class="btn btn-outline-danger btn-sm btn-delete-book" data-id="${book.id}" title="Eliminar libro">
+                        ? `<button class="btn btn-outline-danger btn-sm px-3 btn-delete-book" data-id="${book.id}" title="Eliminar libro">
                              <i class="bi bi-trash"></i>
                            </button>`
                         : ''
@@ -336,12 +428,12 @@
     }
   }
 
-  // Vista previa de portada al subir libro
+  // Vista previa de portada 350x500 al subir libro
   document.getElementById('bookCoverInput').addEventListener('change', (e) => {
     const file = e.target.files[0];
     const box = document.getElementById('coverPreviewBox');
     if (!file) {
-      box.innerHTML = '<span class="text-muted small text-center px-2">Vista previa de portada</span>';
+      box.innerHTML = '<span class="text-muted small px-2">Vista previa 350×500</span>';
       return;
     }
     const url = URL.createObjectURL(file);
@@ -371,7 +463,7 @@
       uploadBookModal.hide();
       e.target.reset();
       document.getElementById('coverPreviewBox').innerHTML =
-        '<span class="text-muted small text-center px-2">Vista previa de portada</span>';
+        '<span class="text-muted small px-2">Vista previa 350×500</span>';
       showToast('Libro publicado en la biblioteca', 'success');
       loadBooks();
     } catch (err) {
@@ -382,9 +474,155 @@
   });
 
   // =========================================================================
-  // LECTOR PDF + CHAT DEDICADO POR LIBRO (SOCKET.IO + REDIS)
+  // LECTOR PDF.JS + SELECCIÓN Y COMPARTIR ENLACE EXACTO
   // =========================================================================
-  async function openBookReader(book) {
+  function hideSelectionPopover() {
+    selectedPdfText = '';
+    document.getElementById('selectionSharePopover').classList.add('d-none');
+    document.getElementById('btnShareQuoteToolbar').classList.add('d-none');
+  }
+
+  function updateHighlightBanner() {
+    const banner = document.getElementById('sharedQuoteBanner');
+    const label = document.getElementById('sharedQuoteText');
+    if (activeHighlightQuote) {
+      label.textContent = `Cita resaltada (hoja ${currentPageNum}): "${activeHighlightQuote}"`;
+      banner.classList.remove('d-none');
+    } else {
+      banner.classList.add('d-none');
+    }
+  }
+
+  function highlightQuoteInTextLayer(quote) {
+    if (!quote) return;
+    const textLayer = document.getElementById('pdfTextLayer');
+    const spans = Array.from(textLayer.querySelectorAll('span'));
+    if (!spans.length) return;
+
+    const normQuote = normalizeText(quote);
+    if (!normQuote) return;
+
+    // Construir mapa continuo del texto normalizado de la página
+    let fullText = '';
+    const spanRanges = [];
+    spans.forEach((span) => {
+      const part = normalizeText(span.textContent);
+      if (!part) return;
+      if (fullText.length > 0) fullText += ' ';
+      const start = fullText.length;
+      fullText += part;
+      const end = fullText.length;
+      spanRanges.push({ span, start, end });
+    });
+
+    let matchStart = fullText.indexOf(normQuote);
+    let matchLen = normQuote.length;
+
+    // Respaldo si el PDF partió alguna palabra con guion o salto
+    if (matchStart === -1 && normQuote.length > 24) {
+      const shortPrefix = normQuote.slice(0, 28);
+      matchStart = fullText.indexOf(shortPrefix);
+      matchLen = shortPrefix.length;
+    }
+
+    if (matchStart === -1) return;
+    const matchEnd = matchStart + matchLen;
+
+    let firstMatchedSpan = null;
+    spanRanges.forEach(({ span, start, end }) => {
+      if (end > matchStart && start < matchEnd) {
+        span.classList.add('quote-highlight');
+        if (!firstMatchedSpan) firstMatchedSpan = span;
+      }
+    });
+
+    if (firstMatchedSpan) {
+      firstMatchedSpan.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  }
+
+  async function renderPdfPage(pageNum, { keepHighlight = false } = {}) {
+    if (!pdfDocInstance) return;
+    const clampedPage = Math.min(Math.max(1, pageNum), pdfDocInstance.numPages);
+
+    if (isRenderingPage) {
+      pendingPageTarget = { pageNum: clampedPage, keepHighlight };
+      return;
+    }
+
+    isRenderingPage = true;
+    hideSelectionPopover();
+    if (!keepHighlight) {
+      activeHighlightQuote = '';
+      updateHighlightBanner();
+    }
+
+    try {
+      currentPageNum = clampedPage;
+      document.getElementById('pdfPageInput').value = clampedPage;
+      document.getElementById('pdfTotalPages').textContent = pdfDocInstance.numPages;
+      document.getElementById('pdfZoomLabel').textContent = `${Math.round(pdfScale * 100)}%`;
+
+      const page = await pdfDocInstance.getPage(clampedPage);
+      const viewport = page.getViewport({ scale: pdfScale });
+      const outputScale = window.devicePixelRatio || 1;
+
+      const wrapper = document.getElementById('pdfPageWrapper');
+      const canvas = document.getElementById('pdfCanvas');
+      const textLayerDiv = document.getElementById('pdfTextLayer');
+      const ctx = canvas.getContext('2d');
+
+      wrapper.style.width = `${Math.floor(viewport.width)}px`;
+      wrapper.style.height = `${Math.floor(viewport.height)}px`;
+      wrapper.style.setProperty('--scale-factor', viewport.scale);
+
+      canvas.width = Math.floor(viewport.width * outputScale);
+      canvas.height = Math.floor(viewport.height * outputScale);
+      canvas.style.width = `${Math.floor(viewport.width)}px`;
+      canvas.style.height = `${Math.floor(viewport.height)}px`;
+
+      const renderContext = {
+        canvasContext: ctx,
+        viewport,
+        transform: outputScale !== 1 ? [outputScale, 0, 0, outputScale, 0, 0] : null
+      };
+
+      await page.render(renderContext).promise;
+
+      // Renderizar capa de texto seleccionable
+      textLayerDiv.innerHTML = '';
+      textLayerDiv.style.width = `${Math.floor(viewport.width)}px`;
+      textLayerDiv.style.height = `${Math.floor(viewport.height)}px`;
+      textLayerDiv.style.setProperty('--scale-factor', viewport.scale);
+
+      const textContent = await page.getTextContent();
+      const textLayerTask = window.pdfjsLib.renderTextLayer({
+        textContentSource: textContent,
+        container: textLayerDiv,
+        viewport,
+        textDivs: []
+      });
+      await textLayerTask.promise;
+
+      if (activeHighlightQuote) {
+        updateHighlightBanner();
+        highlightQuoteInTextLayer(activeHighlightQuote);
+      } else {
+        document.getElementById('pdfScrollArea').scrollTop = 0;
+      }
+    } catch (err) {
+      showToast(`Error al renderizar página: ${err.message}`, 'danger');
+    } finally {
+      isRenderingPage = false;
+      if (pendingPageTarget) {
+        const next = pendingPageTarget;
+        pendingPageTarget = null;
+        renderPdfPage(next.pageNum, { keepHighlight: next.keepHighlight });
+      }
+    }
+  }
+
+  async function openBookReader(book, { page = 1, quote = '' } = {}) {
     if (!authToken || !currentUser) {
       showToast('Inicia sesión para leer el libro y participar en su chat', 'warning');
       authModal.show();
@@ -392,6 +630,13 @@
     }
 
     activeBook = book;
+    activeHighlightQuote = quote || '';
+    pdfDocInstance = null;
+    currentPageNum = page;
+    pdfScale = 1.15;
+    hideSelectionPopover();
+    updateHighlightBanner();
+
     document.getElementById('readerBookTitle').textContent = book.title;
     document.getElementById('readerBookMeta').textContent =
       `${book.author} · Categoría: ${book.category}`;
@@ -399,9 +644,9 @@
     const isAdmin = currentUser.globalRole === 'ADMIN';
     document.getElementById('btnResetBookChat').classList.toggle('d-none', !isAdmin);
 
-    const frame = document.getElementById('readerPdfFrame');
     const loading = document.getElementById('pdfLoadingState');
-    frame.classList.add('d-none');
+    const wrapper = document.getElementById('pdfPageWrapper');
+    wrapper.classList.add('d-none');
     loading.classList.remove('d-none');
     loading.textContent = 'Cargando documento PDF...';
 
@@ -410,23 +655,140 @@
     // 1. Conectar chat del libro
     connectBookChat(`book:${book.id}`);
 
-    // 2. Cargar binario PDF con token Bearer
+    // 2. Cargar PDF con PDF.js
     try {
+      if (!window.pdfjsLib) {
+        throw new Error('No se pudo cargar la librería PDF.js');
+      }
+
       const res = await fetch(`${API_URL}/api/pdfs/${book.id}`, {
         headers: { Authorization: `Bearer ${authToken}` }
       });
-      if (!res.ok) throw new Error('No se pudo cargar el archivo PDF');
-      const blob = await res.blob();
-      if (activePdfUrl) URL.revokeObjectURL(activePdfUrl);
-      activePdfUrl = URL.createObjectURL(blob);
-      frame.src = activePdfUrl;
+      if (!res.ok) throw new Error('No se pudo descargar el archivo PDF');
+
+      const arrayBuffer = await res.arrayBuffer();
+      const loadingTask = window.pdfjsLib.getDocument({ data: arrayBuffer });
+      pdfDocInstance = await loadingTask.promise;
+
       loading.classList.add('d-none');
-      frame.classList.remove('d-none');
+      wrapper.classList.remove('d-none');
+
+      await renderPdfPage(page, { keepHighlight: Boolean(quote) });
     } catch (err) {
       loading.textContent = err.message;
     }
   }
 
+  // Controles de navegación y zoom del visor PDF.js
+  document.getElementById('btnPrevPage').addEventListener('click', () => {
+    if (pdfDocInstance && currentPageNum > 1) renderPdfPage(currentPageNum - 1);
+  });
+
+  document.getElementById('btnNextPage').addEventListener('click', () => {
+    if (pdfDocInstance && currentPageNum < pdfDocInstance.numPages) renderPdfPage(currentPageNum + 1);
+  });
+
+  document.getElementById('pdfPageInput').addEventListener('change', (e) => {
+    const target = parseInt(e.target.value, 10);
+    if (pdfDocInstance && target >= 1 && target <= pdfDocInstance.numPages) {
+      renderPdfPage(target);
+    } else {
+      e.target.value = currentPageNum;
+    }
+  });
+
+  document.getElementById('btnZoomIn').addEventListener('click', () => {
+    if (!pdfDocInstance) return;
+    pdfScale = Math.min(2.4, +(pdfScale + 0.15).toFixed(2));
+    renderPdfPage(currentPageNum, { keepHighlight: Boolean(activeHighlightQuote) });
+  });
+
+  document.getElementById('btnZoomOut').addEventListener('click', () => {
+    if (!pdfDocInstance) return;
+    pdfScale = Math.max(0.65, +(pdfScale - 0.15).toFixed(2));
+    renderPdfPage(currentPageNum, { keepHighlight: Boolean(activeHighlightQuote) });
+  });
+
+  document.getElementById('btnClearHighlight').addEventListener('click', () => {
+    activeHighlightQuote = '';
+    updateHighlightBanner();
+    document.querySelectorAll('#pdfTextLayer .quote-highlight').forEach((el) => {
+      el.classList.remove('quote-highlight');
+    });
+  });
+
+  // Selección de texto dentro de la hoja PDF
+  document.getElementById('pdfScrollArea').addEventListener('mouseup', () => {
+    const sel = window.getSelection();
+    const text = sel ? sel.toString().replace(/\s+/g, ' ').trim() : '';
+    const textLayer = document.getElementById('pdfTextLayer');
+
+    if (!text || text.length < 3 || !sel.rangeCount || !textLayer.contains(sel.anchorNode)) {
+      hideSelectionPopover();
+      return;
+    }
+
+    selectedPdfText = text.slice(0, 180);
+    document.getElementById('btnShareQuoteToolbar').classList.remove('d-none');
+
+    const range = sel.getRangeAt(0);
+    const rect = range.getBoundingClientRect();
+    const scrollArea = document.getElementById('pdfScrollArea');
+    const areaRect = scrollArea.getBoundingClientRect();
+    const popover = document.getElementById('selectionSharePopover');
+
+    popover.classList.remove('d-none');
+    const top = rect.top - areaRect.top + scrollArea.scrollTop - popover.offsetHeight - 8;
+    const left = Math.max(
+      12,
+      Math.min(
+        rect.left - areaRect.left + scrollArea.scrollLeft,
+        scrollArea.clientWidth - popover.offsetWidth - 16
+      )
+    );
+    popover.style.top = `${Math.max(8, top)}px`;
+    popover.style.left = `${left}px`;
+  });
+
+  async function shareCurrentQuoteOrPage(includeQuote) {
+    if (!activeBook) return;
+    const quote = includeQuote ? selectedPdfText : '';
+    const url = buildShareUrl(activeBook.id, currentPageNum, quote);
+    await copyToClipboard(url);
+    showToast(
+      quote
+        ? `Enlace copiado (hoja ${currentPageNum} + cita seleccionada)`
+        : `Enlace copiado a la hoja ${currentPageNum}`,
+      'success'
+    );
+    if (includeQuote) {
+      hideSelectionPopover();
+      window.getSelection().removeAllRanges();
+    }
+  }
+
+  document.getElementById('btnSharePage').addEventListener('click', () => shareCurrentQuoteOrPage(false));
+  document.getElementById('btnShareQuoteToolbar').addEventListener('click', () => shareCurrentQuoteOrPage(true));
+  document.getElementById('btnPopCopyQuote').addEventListener('click', () => shareCurrentQuoteOrPage(true));
+
+  // Enviar la cita y enlace directo al chat del libro
+  document.getElementById('btnPopSendToChat').addEventListener('click', () => {
+    if (!activeBook || !selectedPdfText || !socket || !socket.connected) {
+      showToast('Conéctate al chat del libro para compartir la cita', 'warning');
+      return;
+    }
+    const url = buildShareUrl(activeBook.id, currentPageNum, selectedPdfText);
+    const preview = selectedPdfText.length > 90 ? `${selectedPdfText.slice(0, 90)}...` : selectedPdfText;
+    const msgText = `📖 Hoja ${currentPageNum}: "${preview}" → ${url}`;
+    socket.emit('chat:send', { roomId: `book:${activeBook.id}`, text: msgText });
+    hideSelectionPopover();
+    window.getSelection().removeAllRanges();
+    showToast('Cita compartida en el chat del libro', 'success');
+  });
+
+  // =========================================================================
+  // CHAT DEDICADO POR LIBRO (SOCKET.IO + REDIS)
+  // =========================================================================
   function ensureSocketConnected() {
     if (socket && socket.connected) return socket;
     if (socket) socket.disconnect();
@@ -497,6 +859,19 @@
     }
   }
 
+  function extractInternalQuoteLink(text) {
+    const match = String(text || '').match(/https?:\/\/[^\s]+\?[^\s]*book=[^\s]+|file:\/\/[^\s]+\?[^\s]*book=[^\s]+/i);
+    if (!match) return null;
+    try {
+      const urlObj = new URL(match[0]);
+      const bookId = urlObj.searchParams.get('book');
+      const page = parseInt(urlObj.searchParams.get('page') || '1', 10) || 1;
+      const quote = urlObj.searchParams.get('quote') || '';
+      if (bookId) return { rawUrl: match[0], bookId, page, quote };
+    } catch (_) {}
+    return null;
+  }
+
   function appendChatMessage(msg) {
     const box = document.getElementById('bookChatMessages');
     const isOwn = currentUser && String(msg.userId) === String(currentUser.id);
@@ -507,7 +882,12 @@
           ? 'role-moderator'
           : '';
 
-    const time = msg.timestamp ? new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
+    const time = msg.timestamp
+      ? new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+      : '';
+
+    const quoteLink = extractInternalQuoteLink(msg.text);
+    const displayText = quoteLink ? msg.text.replace(quoteLink.rawUrl, '').replace(/→\s*$/, '').trim() : msg.text;
 
     const div = document.createElement('div');
     div.className = `chat-bubble ${roleClass}`;
@@ -526,8 +906,28 @@
             : ''
         }
       </div>
-      <div class="chat-text">${escapeHtml(msg.text)}</div>
+      <div class="chat-text">${escapeHtml(displayText)}</div>
+      ${
+        quoteLink
+          ? `<button type="button" class="chat-quote-link">
+               <i class="bi bi-box-arrow-in-right"></i>Ir a la hoja ${quoteLink.page}
+             </button>`
+          : ''
+      }
     `;
+
+    const jumpBtn = div.querySelector('.chat-quote-link');
+    if (jumpBtn && quoteLink) {
+      jumpBtn.addEventListener('click', () => {
+        if (activeBook && String(activeBook.id) === String(quoteLink.bookId)) {
+          activeHighlightQuote = quoteLink.quote;
+          renderPdfPage(quoteLink.page, { keepHighlight: Boolean(quoteLink.quote) });
+        } else {
+          const otherBook = currentBooks.find((b) => String(b.id) === String(quoteLink.bookId));
+          if (otherBook) openBookReader(otherBook, { page: quoteLink.page, quote: quoteLink.quote });
+        }
+      });
+    }
 
     const reportBtn = div.querySelector('.btn-report-msg');
     if (reportBtn) {
@@ -561,8 +961,11 @@
 
   document.getElementById('readerModal').addEventListener('hidden.bs.modal', () => {
     activeBook = null;
-    const frame = document.getElementById('readerPdfFrame');
-    frame.src = 'about:blank';
+    pdfDocInstance = null;
+    activeHighlightQuote = '';
+    hideSelectionPopover();
+    updateHighlightBanner();
+    document.getElementById('pdfTextLayer').innerHTML = '';
   });
 
   // =========================================================================
@@ -919,5 +1322,7 @@
   // INICIALIZACIÓN
   // =========================================================================
   renderCategories();
-  refreshSession().then(() => loadBooks());
+  refreshSession()
+    .then(() => loadBooks())
+    .then(() => tryOpenPendingDeepLink());
 })();
